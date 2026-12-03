@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react"
 import { CUTOFF_MIN } from "@/data"
-import { minutesInBali } from "@/lib/format"
+import { minutesNow } from "@/lib/format"
 
-/** sisa waktu sebelum batas antar hari ini (WITA), diperbarui tiap 30 detik */
+/** sisa waktu sebelum batas antar hari ini (jam lokal pengunjung), diperbarui tiap 30 detik */
 export function useCutoff() {
-  const [now, setNow] = useState(() => minutesInBali())
+  const [now, setNow] = useState(() => minutesNow())
   useEffect(() => {
-    const id = setInterval(() => setNow(minutesInBali()), 30_000)
+    const id = setInterval(() => setNow(minutesNow()), 30_000)
     return () => clearInterval(id)
   }, [])
   const left = CUTOFF_MIN - now
@@ -15,7 +15,7 @@ export function useCutoff() {
   const label = !sameDay
     ? "Pesan sekarang, diantar besok pagi"
     : left > 360
-      ? "Pesan sebelum 14.00 WITA, sampai hari ini"
+      ? "Pesan sebelum jam 14.00, sampai hari ini"
       : `${h ? `${h} jam ` : ""}${left % 60} menit lagi untuk antar hari ini`
   return { sameDay, label }
 }

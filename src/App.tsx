@@ -1,10 +1,8 @@
 import { useState } from "react"
 import { Nav } from "@/components/nav"
 import { Hero } from "@/components/hero"
-import { Statement } from "@/components/statement"
-import { Collection } from "@/components/collection"
 import { OrderSheet } from "@/components/order-sheet"
-import { Closing, Delivery, MobileBar, Wedding } from "@/components/sections"
+import { Collection, Custom, Footer, Lilies, Marquee, MobileBar } from "@/components/sections"
 import type { Product } from "@/data"
 
 export default function App() {
@@ -14,12 +12,12 @@ export default function App() {
       <Nav />
       <main>
         <Hero />
-        <Statement />
+        <Marquee />
         <Collection onPick={setPicked} />
-        <Wedding />
-        <Delivery />
+        <Lilies onPick={setPicked} />
+        <Custom />
       </main>
-      <Closing />
+      <Footer />
       <MobileBar hidden={!!picked} />
       <OrderSheet product={picked} onOpenChange={(o) => !o && setPicked(null)} />
     </>

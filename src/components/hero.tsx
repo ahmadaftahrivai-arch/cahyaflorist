@@ -1,41 +1,44 @@
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react"
 import { motion, useMotionValue, useReducedMotion, useScroll, useSpring, useTransform, type MotionValue } from "motion/react"
-import { animate, createTimeline, splitText, stagger, utils } from "animejs"
-import { ArrowDown } from "lucide-react"
+import { animate, createSpring, createTimeline, splitText, stagger, utils } from "animejs"
 import { Button } from "@/components/ui/button"
 import { Img } from "@/components/img"
+import { Petal, Sticker } from "@/components/lily"
 import { WaIcon } from "@/components/wa-icon"
 import { useCutoff } from "@/hooks/use-cutoff"
 import { waLink } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
+/* kelopak melayang: posisi tetap (seeded) supaya render server/klien sama */
+const PETALS = (() => {
+  let s = 7
+  const r = () => (s = (s * 16807) % 2147483647) / 2147483647
+  const tones = ["text-primary/70", "text-[oklch(0.82_0.1_355)]", "text-white", "text-[oklch(0.75_0.15_355)]"]
+  return Array.from({ length: 16 }, (_, i) => ({
+    left: r() * 96, top: r() * 92, size: 14 + r() * 26, rot: r() * 360, tone: tones[i % tones.length], depth: i % 3,
+  }))
+})()
+
 /**
- * Hero berlapis: latar monstera → foto kamboja → wordmark "Cahya" → buket utama → heliconia.
- * Tiap lapis punya kedalaman sendiri: ikut scroll (Motion useScroll) dan ikut kursor (spring).
- * Intro dimainkan sekali oleh anime.js (split huruf + tirai foto).
+ * Hero pink: kolase buket berbingkai lengkung + kelopak melayang di 3 kedalaman.
+ * Motion: parallax scroll per lapis dan ikut kursor. anime.js: judul muncul per kata,
+ * foto "memantul" masuk dengan spring, kelopak mengambang, stiker berputar.
  */
 export function Hero() {
   const ref = useRef<HTMLElement>(null)
   const reduce = useReducedMotion() ?? false
   const { label, sameDay } = useCutoff()
 
-  // --- scroll parallax (Motion)
   const { scrollYProgress: p } = useScroll({ target: ref, offset: ["start start", "end start"] })
   const k = reduce ? 0 : 1
-  const bgY = useTransform(p, [0, 1], ["0%", `${18 * k}%`])
-  const bgScale = useTransform(p, [0, 1], [1, 1 + 0.08 * k])
-  const wordY = useTransform(p, [0, 1], [0, 140 * k])
-  const wordOpacity = useTransform(p, [0, 0.8], [1, reduce ? 1 : 0.15])
-  const yB = useTransform(p, [0, 1], [0, -240 * k])
-  const yA = useTransform(p, [0, 1], [0, -380 * k])
-  const yC = useTransform(p, [0, 1], [0, -560 * k])
-  const uiOpacity = useTransform(p, [0, 0.35], [1, reduce ? 1 : 0])
+  const y = (to: number) => useTransform(p, [0, 1], [0, to * k]) // eslint-disable-line react-hooks/rules-of-hooks
+  const titleY = y(120)
+  const titleO = useTransform(p, [0, 0.7], [1, reduce ? 1 : 0.2])
+  const yLily = y(-120), yMain = y(-210), yStar = y(-330), ySmall = y(-430), ySticker = y(-280)
+  const yPetal = [y(-140), y(-300), y(-520)]
 
-  // --- pointer parallax (Motion spring), hanya untuk mouse/trackpad
-  const mx = useMotionValue(0)
-  const my = useMotionValue(0)
-  const sx = useSpring(mx, { stiffness: 60, damping: 18, mass: 0.6 })
-  const sy = useSpring(my, { stiffness: 60, damping: 18, mass: 0.6 })
+  const mx = useMotionValue(0), my = useMotionValue(0)
+  const sx = useSpring(mx, { stiffness: 70, damping: 16 }), sy = useSpring(my, { stiffness: 70, damping: 16 })
   useEffect(() => {
     const el = ref.current
     if (!el || reduce || !matchMedia("(pointer: fine)").matches) return
@@ -50,96 +53,93 @@ export function Hero() {
     return () => { el.removeEventListener("pointermove", move); el.removeEventListener("pointerleave", leave) }
   }, [reduce, mx, my])
 
-  // --- intro (anime.js)
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
-    const done = () => { el.dataset.intro = "done" }
-    if (reduce) return done()
-    const failsafe = window.setTimeout(done, 3000)
+    if (reduce) { el.dataset.intro = "done"; return }
     const q = (s: string) => Array.from(el.querySelectorAll<HTMLElement>(s))
-    const word = el.querySelector<HTMLElement>(".wordmark-text")!
-    const split = splitText(word, { chars: { wrap: "clip" } })
-    utils.set(split.chars, { y: "105%" })
-    utils.set(q(".intro-bg"), { opacity: 0 })
-    utils.set(q(".intro-frame"), { clipPath: "inset(100% 0% 0% 0%)", opacity: 0 })
-    utils.set(q(".intro-ui"), { opacity: 0 })
-    done()
-    const cue = el.querySelector<HTMLElement>(".cue-dot")
-    const tl = createTimeline({ defaults: { ease: "outExpo" } })
-      .add(q(".intro-bg"), { opacity: [0, 1], scale: [1.18, 1], duration: 2400, ease: "outQuart" }, 0)
-      .add(split.chars, { y: ["105%", "0%"], duration: 1500, delay: stagger(75) }, 200)
-      .add(q(".intro-frame"), { clipPath: ["inset(100% 0% 0% 0%)", "inset(0% 0% 0% 0%)"], opacity: { from: 0, to: 1, duration: 250 }, duration: 1400, ease: "inOutQuart", delay: stagger(160) }, 450)
-      .add(q(".intro-frame img"), { scale: [1.4, 1], duration: 2000, ease: "outQuart", delay: stagger(160) }, 450)
-      .add(q(".intro-ui"), { opacity: [0, 1], y: [18, 0], duration: 1000, ease: "outQuart", delay: stagger(90) }, 1250)
-    const loop = cue ? animate(cue, { y: [0, 30], opacity: [1, 0], duration: 1700, ease: "inOutSine", loop: true }) : null
-    window.clearTimeout(failsafe)
-    return () => { tl.revert(); loop?.revert(); split.revert() }
+    const split = splitText(el.querySelector<HTMLElement>(".hero-title")!, { words: { wrap: "clip" } })
+    utils.set(split.words, { y: "110%" })
+    q(".intro-pop").forEach((e, i) => utils.set(e, { opacity: 0, scale: 0.6, rotate: [-14, 10, -8, 12, 18][i % 5] }))
+    utils.set(q(".intro-fade"), { opacity: 0 })
+    utils.set(q(".petal"), { opacity: 0 })
+    el.dataset.intro = "done"
+    const bounce = createSpring({ stiffness: 110, damping: 11 })
+    const tl = createTimeline()
+      .add(split.words, { y: ["110%", "0%"], duration: 1100, ease: "outExpo", delay: stagger(70) }, 100)
+      .add(q(".intro-pop"), { opacity: { to: 1, duration: 250 }, scale: [0.6, 1], rotate: 0, ease: bounce, delay: stagger(110) }, 350)
+      .add(q(".intro-fade"), { opacity: [0, 1], y: [14, 0], duration: 800, ease: "outQuart", delay: stagger(80) }, 700)
+      .add(q(".petal"), { opacity: [0, 1], duration: 900, delay: stagger(40) }, 600)
+    const floats = q(".petal").map((pt, i) =>
+      animate(pt, { y: [0, ((i * 37) % 30) - 15], x: [0, ((i * 23) % 16) - 8], rotate: [0, ((i * 53) % 50) - 25], duration: 2600 + ((i * 311) % 1800), ease: "inOutSine", alternate: true, loop: true })
+    )
+    const spin = animate(q(".sticker-spin"), { rotate: 360, duration: 16000, ease: "linear", loop: true })
+    return () => { tl.revert(); floats.forEach((f) => f.revert()); spin.revert(); split.revert() }
   }, [reduce])
 
   return (
-    <section ref={ref} data-intro="pending" aria-label="Cahya Florist" className="relative isolate h-[100svh] min-h-[640px] overflow-hidden bg-jungle text-white">
-      {/* lapis 0: latar */}
-      <motion.div style={{ y: bgY, scale: bgScale }} className="absolute -inset-[6%] -z-10">
-        <Layer x={sx} y={sy} depth={-10} className="absolute inset-0">
-          <picture>
-            <source media="(max-width: 767px)" srcSet="img/hero-bg-m-900.webp" />
-            <img src="img/hero-bg-2400.webp" srcSet="img/hero-bg-1400.webp 1400w, img/hero-bg-2400.webp 2400w" sizes="112vw" width={2400} height={1500} alt="" fetchPriority="high" decoding="async" className="intro-bg h-full w-full object-cover" />
-          </picture>
-        </Layer>
-      </motion.div>
-      <div aria-hidden className="absolute inset-0 -z-10 bg-[radial-gradient(120%_80%_at_50%_45%,transparent_30%,rgb(0_0_0/0.55))]" />
-      <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-b from-black/35 via-black/10 to-black/70" />
+    <section ref={ref} data-intro="pending" aria-labelledby="hero-title" className="relative isolate overflow-hidden bg-blush pt-24 pb-14 lg:min-h-[100svh] lg:pt-28">
+      <div aria-hidden className="absolute -top-40 -left-32 -z-10 size-[560px] rounded-full bg-card/70 blur-2xl" />
+      <div aria-hidden className="absolute -right-40 bottom-[-180px] -z-10 size-[620px] rounded-full bg-primary/25 blur-2xl" />
 
-      {/* lapis 1: kamboja, di belakang wordmark */}
-      <Frame y={yB} x={sx} my={sy} depth={14} className="left-[5%] top-[17%] w-[30vw] md:left-[9%] md:top-[15%] md:w-[15vw] md:max-w-[240px]">
-        <Img name="frame-b" widths={[600]} ratio={3 / 4} sizes="(min-width:768px) 15vw, 30vw" alt="Bunga kamboja pink dan kuning di antara daun" eager />
-      </Frame>
+      {[0, 1, 2].map((d) => (
+        <motion.div key={d} style={{ y: yPetal[d] }} aria-hidden className={cn("pointer-events-none absolute inset-0", d === 2 ? "z-0 lg:z-30" : "z-0")}>
+          <Layer x={sx} y={sy} depth={10 + d * 14} className="absolute inset-0">
+            {PETALS.filter((pt) => pt.depth === d).map((pt, i) => (
+              <Petal key={i} className={cn("petal absolute", pt.tone, pt.top < 62 && pt.left < 80 && "max-lg:hidden")} style={{ left: `${pt.left}%`, top: `${pt.top}%`, width: pt.size, rotate: `${pt.rot}deg` } as CSSProperties} />
+            ))}
+          </Layer>
+        </motion.div>
+      ))}
 
-      {/* lapis 2: wordmark */}
-      <motion.div style={{ y: wordY, opacity: wordOpacity }} className="pointer-events-none absolute inset-x-0 top-[24%] z-10 md:top-[50%] md:-translate-y-1/2">
-        <Layer x={sx} y={sy} depth={8}>
-          <h1 className="wordmark text-center font-heading text-[31vw] leading-[0.82] tracking-[-0.045em] md:text-[min(27vw,440px)]">
-            <span className="wordmark-text">Cahya</span>
-            <span className="sr-only"> Florist, toko bunga di Ubud, Bali</span>
-          </h1>
-        </Layer>
-      </motion.div>
-
-      {/* lapis 3: buket utama, di depan wordmark */}
-      <Frame y={yA} x={sx} my={sy} depth={26} className="left-[22%] top-[36%] z-20 w-[56vw] md:left-[61%] md:top-[14%] md:w-[20vw] md:max-w-[340px]">
-        <Img name="frame-a" widths={[700, 1100]} ratio={3 / 4} sizes="(min-width:768px) 22vw, 56vw" alt="Buket tropis heliconia merah dan jahe merah di samping kolam" eager />
-      </Frame>
-
-      {/* lapis 4: heliconia, paling depan */}
-      <Frame y={yC} x={sx} my={sy} depth={40} className="right-[5%] top-[49%] z-30 w-[27vw] md:left-[16%] md:right-auto md:top-[61%] md:w-[11vw] md:max-w-[190px]">
-        <Img name="frame-c" widths={[600]} ratio={3 / 4} sizes="(min-width:768px) 11vw, 27vw" alt="Heliconia kuning dan merah di antara daun pisang" eager />
-      </Frame>
-
-      {/* UI bawah */}
-      <motion.div style={{ opacity: uiOpacity }} className="gutter absolute inset-x-0 bottom-0 z-40 pb-[calc(28px+env(safe-area-inset-bottom,0px))]">
-        <div className="mx-auto flex max-w-[1400px] flex-col gap-5 md:flex-row md:items-end md:justify-between">
-          <div className="intro-ui max-w-sm">
-            <p className="text-lg leading-snug text-white/90 md:text-xl">Bunga tropis dirangkai di Ubud, diantar ke seluruh Bali.</p>
-            <p className="mt-2 flex items-center gap-2 text-sm text-white/75">
-              <span className={cn("size-2 rounded-full", sameDay ? "bg-emerald-400 shadow-[0_0_0_4px_rgb(52_211_153/0.25)]" : "bg-amber-300")} />
+      <div className="gutter relative z-10">
+        <div className="mx-auto grid max-w-[1320px] items-center gap-10 lg:grid-cols-[1fr_1.05fr] lg:gap-6">
+          <motion.div style={{ y: titleY, opacity: titleO }} className="relative z-20">
+            <h1 id="hero-title" className="hero-title font-heading text-[clamp(50px,6.6vw,104px)] leading-[0.95] tracking-[-0.025em]">
+              Buket manis untuk orang tersayang.
+            </h1>
+            <p className="intro-fade mt-6 max-w-md text-lg text-muted-foreground md:text-xl">Lily, mawar, dan baby's breath dirangkai pagi ini, diantar hari ini juga.</p>
+            <div id="hero-cta" className="intro-fade mt-8 flex flex-wrap items-center gap-3">
+              <Button asChild size="lg" className="btn-pop h-14 rounded-full px-7 text-base font-bold">
+                <a href={waLink("Halo Cahya Florist, aku mau pesan buket.")} target="_blank" rel="noopener"><WaIcon className="size-5" />Pesan via WhatsApp</a>
+              </Button>
+              <Button asChild size="lg" variant="outline" className="h-14 rounded-full border-2 border-foreground/15 bg-card px-6 text-base font-bold hover:bg-card">
+                <a href="#buket">Lihat buket</a>
+              </Button>
+            </div>
+            <p className="intro-fade mt-5 flex items-center gap-2 text-[15px] text-muted-foreground">
+              <span className={cn("size-2 rounded-full", sameDay ? "bg-leaf shadow-[0_0_0_4px_color-mix(in_oklch,var(--leaf)_25%,transparent)]" : "bg-butter")} />
               {label}
             </p>
-          </div>
-          <div id="hero-cta" className="intro-ui flex flex-wrap items-center gap-2">
-            <Button asChild size="lg" className="h-12 rounded-full px-6 text-[15px]">
-              <a href={waLink("Halo Cahya Florist, saya mau pesan bunga.")} target="_blank" rel="noopener"><WaIcon />Pesan via WhatsApp</a>
-            </Button>
-            <Button asChild size="lg" variant="ghost" className="h-12 rounded-full px-5 text-[15px] text-white hover:bg-white/10 hover:text-white">
-              <a href="#koleksi">Lihat koleksi</a>
-            </Button>
+          </motion.div>
+
+          {/* kolase */}
+          <div className="relative mx-auto aspect-[1/1.08] w-full max-w-[640px] lg:aspect-auto lg:h-[min(76vh,680px)]">
+            <Piece y={yLily} x={sx} my={sy} depth={16} className="left-0 top-[9%] z-10 w-[42%]">
+              <div className="intro-pop arch aspect-[3/4] -rotate-[5deg] overflow-hidden border-[7px] border-card bg-card shadow-[0_24px_50px_-24px_oklch(0.4_0.12_355/0.55)]">
+                <Img name="hero-lily" widths={[600, 900]} ratio={3 / 4} sizes="(min-width:1024px) 22vw, 42vw" alt="Lily stargazer pink dalam vas putih" eager />
+              </div>
+            </Piece>
+            <Piece y={yMain} x={sx} my={sy} depth={24} className="left-[27%] top-0 z-20 w-[54%]">
+              <div className="intro-pop arch aspect-[3/4] overflow-hidden border-[8px] border-card bg-card shadow-[0_30px_60px_-24px_oklch(0.4_0.12_355/0.6)]">
+                <Img name="hero-main" widths={[700, 1100]} ratio={3 / 4} sizes="(min-width:1024px) 28vw, 54vw" alt="Buket mawar pink dan baby's breath ungu dibungkus kertas pink" eager />
+              </div>
+            </Piece>
+            <Piece y={ySticker} x={sx} my={sy} depth={36} className="right-[3%] top-[-2%] z-40 w-[23%]">
+              <Sticker text="dirangkai hari ini ✿ diantar hari ini ✿ " className="intro-pop relative aspect-square drop-shadow-[0_8px_16px_oklch(0.4_0.12_355/0.3)]" />
+            </Piece>
+            <Piece y={yStar} x={sx} my={sy} depth={32} className="right-0 top-[55%] z-30 w-[34%]">
+              <div className="intro-pop aspect-square overflow-hidden rounded-full border-[7px] border-card bg-card shadow-[0_24px_50px_-20px_oklch(0.4_0.12_355/0.55)]">
+                <Img name="hero-star" widths={[500, 800]} ratio={1} sizes="(min-width:1024px) 18vw, 34vw" alt="Close-up lily stargazer pink bertotol" eager />
+              </div>
+            </Piece>
+            <Piece y={ySmall} x={sx} my={sy} depth={44} className="bottom-[2%] left-[7%] z-30 w-[30%]">
+              <div className="intro-pop aspect-[4/5] rotate-[-8deg] overflow-hidden rounded-[22px] border-[7px] border-card bg-card shadow-[0_24px_50px_-20px_oklch(0.4_0.12_355/0.55)]">
+                <Img name="hero-small" widths={[500]} ratio={4 / 5} sizes="(min-width:1024px) 16vw, 30vw" alt="Buket baby's breath pink berpita satin" eager />
+              </div>
+            </Piece>
           </div>
         </div>
-      </motion.div>
-
-      <div aria-hidden className="intro-ui absolute bottom-7 left-1/2 z-40 hidden -translate-x-1/2 flex-col items-center gap-2 text-white/60 lg:flex">
-        <span className="relative block h-10 w-px overflow-hidden bg-white/20"><span className="cue-dot absolute left-0 top-0 block h-3 w-px bg-white" /></span>
-        <ArrowDown className="size-3.5" />
       </div>
     </section>
   )
@@ -151,15 +151,10 @@ function Layer({ x, y, depth, className, children }: { x: MotionValue<number>; y
   return <motion.div style={{ x: tx, y: ty }} className={className}>{children}</motion.div>
 }
 
-function Frame({ y, x, my, depth, className, caption, children }: { y: MotionValue<number>; x: MotionValue<number>; my: MotionValue<number>; depth: number; className?: string; caption?: string; children: ReactNode }) {
+function Piece({ y, x, my, depth, className, children }: { y: MotionValue<number>; x: MotionValue<number>; my: MotionValue<number>; depth: number; className?: string; children: ReactNode }) {
   return (
     <motion.div style={{ y }} className={cn("absolute", className)}>
-      <Layer x={x} y={my} depth={depth}>
-        <figure>
-          <div className="intro-frame aspect-[3/4] overflow-hidden rounded-[4px] shadow-[0_30px_60px_-20px_rgb(0_0_0/0.6)]">{children}</div>
-          {caption && <figcaption className="intro-ui mt-2.5 hidden text-[13px] text-white/70 md:block">{caption}</figcaption>}
-        </figure>
-      </Layer>
+      <Layer x={x} y={my} depth={depth}>{children}</Layer>
     </motion.div>
   )
 }

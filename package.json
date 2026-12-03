@@ -9,7 +9,9 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource-variable/fraunces": "5.2.6",
     "@fontsource-variable/geist": "5.2.6",
+    "@fontsource-variable/nunito": "5.2.6",
     "@fontsource/instrument-serif": "5.2.6",
     "animejs": "4.5.0",
     "class-variance-authority": "^0.7.1",
